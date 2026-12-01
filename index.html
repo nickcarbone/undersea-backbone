@@ -1,0 +1,1653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Undersea Backbone — Submarine Cable & Landing Station Explorer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* Nocturnal OLED Abyssal Palette & Tablet Touch Optimizations */
+    :root {
+      --bg-abyss: #04070C;
+      --bg-panel: rgba(8, 13, 22, 0.92);
+      --border-subtle: rgba(56, 189, 248, 0.16);
+      --accent-cyan: #38BDF8;
+      --accent-teal: #2DD4BF;
+      --accent-amber: #F59E0B;
+      --accent-rose: #FB7185;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-abyss);
+      color: #E2E8F0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: none;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Custom Scrollbar for Drawer Content */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Smooth Bottom Sheet / Side Drawer Transition */
+    #inspector-drawer {
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+    }
+
+    /* Subtle Nocturnal Glows */
+    .glow-cyan {
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.14);
+    }
+    .glow-teal {
+      box-shadow: 0 0 18px rgba(45, 212, 191, 0.16);
+    }
+    .glow-amber {
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.18);
+    }
+
+    /* Custom Range Slider for Nocturnal Audio */
+    input[type="range"] {
+      -webkit-appearance: none;
+      background: rgba(56, 189, 248, 0.18);
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #2DD4BF;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(45, 212, 191, 0.6);
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.85); opacity: 0.85; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+    .animate-beacon {
+      animation: pulseRing 2.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full bg-[#04070C] text-slate-200 overflow-hidden">
+
+  <!-- Full-Bleed Interactive Bathymetric & Submarine Cable Canvas -->
+  <canvas id="ocean-canvas" class="absolute inset-0 w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+  <!-- Subtle Top Vignette for UI Legibility -->
+  <div class="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#04070C]/90 via-[#04070C]/45 to-transparent z-10"></div>
+
+  <!-- Top HUD: Brand Header, Live Global Optical Status & Filter Pills -->
+  <header class="absolute top-0 inset-x-0 z-20 p-3 sm:p-4 flex flex-col gap-2.5 pointer-events-none">
+    <div class="flex items-center justify-between gap-2">
+      <!-- Title & Live UTC Telemetry Clock -->
+      <div class="pointer-events-auto flex items-center gap-3 bg-[#080D16]/90 backdrop-blur-md border border-sky-400/20 rounded-2xl px-3.5 py-2 glow-cyan">
+        <div class="relative flex items-center justify-center w-3 h-3">
+          <span class="absolute w-3 h-3 rounded-full bg-teal-400 animate-beacon"></span>
+          <span class="relative w-2 h-2 rounded-full bg-teal-400"></span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-xs sm:text-sm font-semibold tracking-wider uppercase text-slate-100">Undersea Backbone</h1>
+            <span class="hidden sm:inline-block text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-400/20">SUBSEA-ATLAS v2.6</span>
+          </div>
+          <p class="text-[11px] font-mono-tech text-slate-400" id="utc-telemetry-bar">UTC 00:00:00 · 11 TRUNK SYSTEMS · 99.4% NOMINAL</p>
+        </div>
+      </div>
+
+      <!-- Audio & Sleep Timer Toggle Button -->
+      <div class="pointer-events-auto flex items-center gap-2">
+        <button id="audio-drawer-btn" onclick="toggleAudioPopover()" class="flex items-center gap-2 bg-[#080D16]/90 backdrop-blur-md border border-teal-400/25 hover:border-teal-400/50 active:scale-95 transition rounded-2xl px-3.5 py-2.5 text-xs font-medium text-teal-300 glow-teal">
+          <svg id="audio-icon-wave" class="w-4 h-4 text-teal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+          </svg>
+          <span id="audio-status-label">Hydrophone Off</span>
+          <span id="sleep-badge" class="hidden font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">30:00</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Horizontal Swipeable Filter Pills (Zero Keyboard, Large Touch Targets) -->
+    <div class="pointer-events-auto flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      <button data-filter="all" onclick="setFilter('all')" class="filter-pill active shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-200 border border-sky-400/50 transition active:scale-95">
+        All Systems (11)
+      </button>
+      <button data-filter="transatlantic" onclick="setFilter('transatlantic')" class="filter-pill shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium bg-[#080D16]/85 text-slate-300 border border-slate-700/70 hover:border-sky-400/30 transition active:scale-95">
+        Transatlantic
+      </button>
+      <button data-filter="indopacific" onclick="setFilter('indopacific')" class="filter-pill shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium bg-[#080D16]/85 text-slate-300 border border-slate-700/70 hover:border-sky-400/30 transition active:scale-95">
+        Indo-Pacific & EMEA
+      </button>
+      <button data-filter="chokepoints" onclick="setFilter('chokepoints')" class="filter-pill shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium bg-[#080D16]/85 text-slate-300 border border-slate-700/70 hover:border-amber-400/40 transition active:scale-95">
+        Choke Points (5)
+      </button>
+      <button data-filter="anomalies" onclick="setFilter('anomalies')" class="filter-pill shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium bg-[#080D16]/85 text-amber-300/90 border border-amber-500/30 hover:border-amber-400/60 transition active:scale-95">
+        Active BGP / Reroutes
+      </button>
+    </div>
+  </header>
+
+  <!-- Ambient Web Audio & Sleep Timer Popover Card -->
+  <div id="audio-popover" class="hidden fixed top-20 right-3 sm:right-4 z-40 w-[calc(100vw-24px)] max-w-sm bg-[#080D16]/95 backdrop-blur-xl border border-teal-400/30 rounded-3xl p-4 shadow-2xl glow-teal">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+      <div>
+        <h2 class="text-sm font-semibold text-slate-100">Nocturnal Acoustic Synthesizer</h2>
+        <p class="text-[11px] text-slate-400">Procedural Web Audio · Zero external streams</p>
+      </div>
+      <button onclick="toggleAudioPopover()" class="p-2 rounded-xl bg-slate-800/80 text-slate-300 hover:text-white active:scale-95">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="mt-3.5 space-y-3">
+      <!-- Toggle 1: Abyssal Hydrophone -->
+      <div class="flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+        <div class="pr-2">
+          <div class="text-xs font-semibold text-teal-300">Abyssal Hydrophone</div>
+          <div class="text-[11px] text-slate-400">Deep ocean current rumble + whale/sonar resonance</div>
+        </div>
+        <button id="toggle-hydrophone" onclick="toggleAudioChannel('hydrophone')" class="w-14 h-8 rounded-full bg-slate-800 border border-slate-700 p-1 transition-colors flex items-center">
+          <span class="w-6 h-6 rounded-full bg-slate-400 transition-transform transform translate-x-0"></span>
+        </button>
+      </div>
+
+      <!-- Toggle 2: Coastal VHF / Telemetry -->
+      <div class="flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+        <div class="pr-2">
+          <div class="text-xs font-semibold text-sky-300">Coastal VHF & Optical Telemetry</div>
+          <div class="text-[11px] text-slate-400">Warm carrier hush + live packet pitch clicks</div>
+        </div>
+        <button id="toggle-telemetry" onclick="toggleAudioChannel('telemetry')" class="w-14 h-8 rounded-full bg-slate-800 border border-slate-700 p-1 transition-colors flex items-center">
+          <span class="w-6 h-6 rounded-full bg-slate-400 transition-transform transform translate-x-0"></span>
+        </button>
+      </div>
+
+      <!-- Master Gain Slider -->
+      <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3">
+        <div class="flex justify-between text-[11px] mb-2">
+          <span class="text-slate-400">Master Output Gain</span>
+          <span id="volume-readout" class="font-mono-tech text-teal-300">65%</span>
+        </div>
+        <input id="master-volume" type="range" min="0" max="100" value="65" oninput="updateMasterVolume(this.value)" class="w-full" />
+      </div>
+
+      <!-- Sleep Timer Selector -->
+      <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-300">Nocturnal Sleep Fade-Out</span>
+          <span id="sleep-timer-countdown" class="font-mono-tech text-xs text-amber-300">Timer Off</span>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button onclick="setSleepTimer(0)" data-sleep="0" class="sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-sky-500/20 text-sky-200 border border-sky-400/40">Off</button>
+          <button onclick="setSleepTimer(15)" data-sleep="15" class="sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-slate-800 text-slate-300 border border-slate-700">15m</button>
+          <button onclick="setSleepTimer(30)" data-sleep="30" class="sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-slate-800 text-slate-300 border border-slate-700">30m</button>
+          <button onclick="setSleepTimer(45)" data-sleep="45" class="sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-slate-800 text-slate-300 border border-slate-700">45m</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Left/Bottom Map Navigation Controls (Thumb-Friendly) -->
+  <div id="map-controls" class="fixed left-3 sm:left-4 bottom-24 sm:bottom-6 z-20 flex flex-col gap-2">
+    <button onclick="zoomMap(1.32)" aria-label="Zoom In" class="w-11 h-11 rounded-2xl bg-[#080D16]/90 backdrop-blur-md border border-sky-400/25 text-slate-200 hover:text-sky-300 active:scale-95 flex items-center justify-center shadow-lg">
+      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+      </svg>
+    </button>
+    <button onclick="zoomMap(0.76)" aria-label="Zoom Out" class="w-11 h-11 rounded-2xl bg-[#080D16]/90 backdrop-blur-md border border-sky-400/25 text-slate-200 hover:text-sky-300 active:scale-95 flex items-center justify-center shadow-lg">
+      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" />
+      </svg>
+    </button>
+    <button onclick="resetView()" aria-label="Reset Global View" class="w-11 h-11 rounded-2xl bg-[#080D16]/90 backdrop-blur-md border border-sky-400/25 text-slate-200 hover:text-teal-300 active:scale-95 flex items-center justify-center shadow-lg" title="Reset Global View">
+      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Compact Legend Pill (Bottom Right when Drawer Closed) -->
+  <div id="legend-pill" class="fixed right-3 sm:right-4 bottom-24 sm:bottom-6 z-20 bg-[#080D16]/88 backdrop-blur-md border border-slate-800 rounded-2xl px-3.5 py-2.5 text-[11px] space-y-1.5 pointer-events-none">
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]"></span>
+      <span class="text-slate-300">Nominal Trunk Fiber</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#2DD4BF] shadow-[0_0_8px_#2DD4BF]"></span>
+      <span class="text-slate-300">Elevated Latency</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B] shadow-[0_0_8px_#F59E0B]"></span>
+      <span class="text-slate-300">BGP Reroute / Choke Point</span>
+    </div>
+  </div>
+
+  <!-- Quick-Select Cable Dock (Bottom Strip when Inspector is Closed) -->
+  <div id="quick-dock" class="fixed bottom-3 inset-x-3 sm:inset-x-4 z-20 flex items-center gap-2 overflow-x-auto no-scrollbar bg-[#080D16]/90 backdrop-blur-xl border border-sky-400/20 rounded-2xl p-2 shadow-2xl">
+    <span class="shrink-0 text-[10px] font-mono-tech uppercase tracking-wider text-slate-400 px-2">Inspect:</span>
+    <div id="quick-dock-items" class="flex items-center gap-1.5"></div>
+  </div>
+
+  <!-- Interactive Bottom Sheet / Side Dossier Drawer -->
+  <aside id="inspector-drawer" class="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-28 md:w-[410px] z-30 bg-[#080D16]/96 backdrop-blur-xl border-t md:border border-sky-400/30 rounded-t-3xl md:rounded-3xl shadow-2xl transform translate-y-full md:translate-y-0 md:translate-x-[120%] flex flex-col max-h-[78vh] md:max-h-none">
+    
+    <!-- Mobile Drag Handle Bar -->
+    <div id="drawer-drag-handle" class="md:hidden w-full pt-3 pb-1 flex justify-center cursor-pointer" onclick="closeInspector()">
+      <div class="w-12 h-1.5 rounded-full bg-slate-700"></div>
+    </div>
+
+    <!-- Drawer Header -->
+    <div class="px-5 pt-2 md:pt-5 pb-3 border-b border-slate-800/90 flex items-start justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="drawer-type-tag" class="text-[10px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-400/30">SUBMARINE TRUNK</span>
+          <span id="drawer-status-badge" class="text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-300 border border-teal-400/30">NOMINAL</span>
+        </div>
+        <h2 id="drawer-title" class="text-lg sm:text-xl font-bold text-slate-100 mt-1.5 leading-tight">MAREA</h2>
+        <p id="drawer-subtitle" class="text-xs text-slate-400 mt-0.5">Virginia Beach, USA ↔ Bilbao, Spain</p>
+      </div>
+      <button onclick="closeInspector()" aria-label="Close Inspector" class="p-2.5 rounded-2xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white active:scale-95 shrink-0">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Drawer Scrollable Body -->
+    <div class="p-5 overflow-y-auto no-scrollbar space-y-4 flex-1">
+      
+      <!-- Primary Engineering Specs Grid -->
+      <div id="drawer-specs-grid" class="grid grid-cols-3 gap-2.5">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+          <div class="text-[10px] font-mono-tech uppercase text-slate-400">RFS Year</div>
+          <div id="spec-rfs" class="text-sm sm:text-base font-bold font-mono-tech text-slate-100 mt-0.5">2018</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+          <div class="text-[10px] font-mono-tech uppercase text-slate-400">Length</div>
+          <div id="spec-length" class="text-sm sm:text-base font-bold font-mono-tech text-sky-300 mt-0.5">6,605 km</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+          <div class="text-[10px] font-mono-tech uppercase text-slate-400">Capacity</div>
+          <div id="spec-capacity" class="text-sm sm:text-base font-bold font-mono-tech text-teal-300 mt-0.5">200 Tbps</div>
+        </div>
+      </div>
+
+      <!-- Optical Trace Action Button & Live Ping Readout -->
+      <div id="trace-action-box" class="bg-gradient-to-r from-sky-500/10 via-teal-500/10 to-sky-500/10 border border-sky-400/25 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-semibold text-sky-200">Optical OTDR Pulse Trace</div>
+          <div id="trace-readout" class="text-[11px] font-mono-tech text-slate-400 mt-0.5">Ready · Speed of light in silica (~200,000 km/s)</div>
+        </div>
+        <button id="trace-btn" onclick="triggerOpticalTrace()" class="shrink-0 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs tracking-wide transition active:scale-95 shadow-lg shadow-sky-500/25">
+          Trace Path
+        </button>
+      </div>
+
+      <!-- Consortium & Owners -->
+      <div id="consortium-section">
+        <h3 class="text-[11px] font-mono-tech uppercase tracking-wider text-slate-400 mb-1.5">Consortium & Infrastructure Owners</h3>
+        <div id="drawer-owners" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- Tappable Landing Stations -->
+      <div id="stations-section">
+        <h3 class="text-[11px] font-mono-tech uppercase tracking-wider text-slate-400 mb-1.5">Landing Stations (Tap to Focus)</h3>
+        <div id="drawer-stations" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Live Telemetry & BGP Routing Log -->
+      <div class="bg-[#05080F] border border-slate-800/90 rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-mono-tech uppercase tracking-wider text-teal-300">Live Optical & BGP Telemetry</span>
+          <span class="w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800/80 font-mono-tech text-xs">
+          <div>
+            <span class="text-slate-500 block text-[10px]">RX OPTICAL POWER</span>
+            <span id="telemetry-dbm" class="text-slate-200">-14.2 dBm</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block text-[10px]">EST. ONE-WAY RTT</span>
+            <span id="telemetry-rtt" class="text-sky-300">33.1 ms</span>
+          </div>
+        </div>
+        <p id="telemetry-notes" class="text-xs leading-relaxed text-slate-300 pt-1 border-t border-slate-800/80">
+          High-capacity open-cable architecture spanning the Mid-Atlantic Ridge. Engineered to bypass traditional New York/New Jersey landing congestion.
+        </p>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Toast Notification Banner (No alert() used anywhere) -->
+  <div id="toast-banner" class="pointer-events-none fixed top-28 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-300 bg-[#0B1322]/95 border border-teal-400/40 text-teal-200 text-xs font-mono-tech px-4 py-2 rounded-full shadow-xl">
+    Signal Trace Dispatched
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. GEOSPATIAL DATASET: REAL-WORLD SUBMARINE CABLES & MARITIME CHOKE POINTS
+     * ============================================================================
+     */
+    const SUBMARINE_CABLES = [
+      {
+        id: 'marea',
+        name: 'MAREA',
+        region: 'transatlantic',
+        status: 'nominal',
+        statusLabel: 'NOMINAL',
+        rfs: '2018',
+        lengthKm: 6605,
+        capacity: '200 Tbps',
+        dbm: '-13.8 dBm',
+        rttMs: 33.0,
+        owners: ['Microsoft', 'Meta', 'Telxius'],
+        stations: [
+          { name: 'Virginia Beach, VA', lat: 36.85, lon: -75.98 },
+          { name: 'Sopelana (Bilbao), Spain', lat: 43.38, lon: -2.98 }
+        ],
+        waypoints: [
+          [-75.98, 36.85], [-70.0, 37.2], [-58.0, 39.0], [-42.0, 41.2],
+          [-26.0, 42.5], [-12.0, 43.2], [-2.98, 43.38]
+        ],
+        notes: 'First open-cable subsea system across the Atlantic, routed further south than legacy cables to avoid North Atlantic storm & shipping congestion.'
+      },
+      {
+        id: 'dunant',
+        name: 'Dunant',
+        region: 'transatlantic',
+        status: 'nominal',
+        statusLabel: 'NOMINAL',
+        rfs: '2021',
+        lengthKm: 6400,
+        capacity: '250 Tbps',
+        dbm: '-14.1 dBm',
+        rttMs: 32.0,
+        owners: ['Google', 'Orange', 'SubCom'],
+        stations: [
+          { name: 'Virginia Beach, VA', lat: 36.85, lon: -75.98 },
+          { name: 'Saint-Hilaire-de-Riez, France', lat: 46.72, lon: -1.95 }
+        ],
+        waypoints: [
+          [-75.98, 36.85], [-68.5, 38.4], [-54.0, 41.5], [-38.0, 44.2],
+          [-20.0, 46.0], [-8.0, 46.6], [-1.95, 46.72]
+        ],
+        notes: 'First long-haul subsea cable utilizing 12-fiber-pair Space Division Multiplexing (SDM) architecture for massive cloud interconnectivity.'
+      },
+      {
+        id: 'grace-hopper',
+        name: 'Grace Hopper',
+        region: 'transatlantic',
+        status: 'nominal',
+        statusLabel: 'NOMINAL',
+        rfs: '2022',
+        lengthKm: 7191,
+        capacity: '340 Tbps',
+        dbm: '-13.5 dBm',
+        rttMs: 35.9,
+        owners: ['Google', 'SubCom'],
+        stations: [
+          { name: 'Bellport, NY', lat: 40.75, lon: -72.93 },
+          { name: 'Bude, United Kingdom', lat: 50.83, lon: -4.55 },
+          { name: 'Bilbao, Spain', lat: 43.38, lon: -2.98 }
+        ],
+        waypoints: [
+          [-72.93, 40.75], [-62.0, 43.5], [-46.0, 47.0], [-28.0, 49.5],
+          [-12.0, 50.4], [-4.55, 50.83], [-8.5, 47.5], [-2.98, 43.38]
+        ],
+        notes: 'Equipped with novel optical switching architecture enabling dynamic bandwidth shifting between the UK and Spanish branches during peak traffic.'
+      },
+      {
+        id: '2africa',
+        name: '2Africa',
+        region: 'indopacific',
+        status: 'reroute',
+        statusLabel: 'BGP REROUTE ACTIVE',
+        rfs: '2024',
+        lengthKm: 45000,
+        capacity: '180 Tbps',
+        dbm: '-16.4 dBm',
+        rttMs: 112.5,
+        owners: ['Meta', 'MTN', 'Orange', 'Vodafone', 'China Mobile', 'WIOCC'],
+        stations: [
+          { name: 'Marseille, France', lat: 43.30, lon: 5.37 },
+          { name: 'Port Said / Suez, Egypt', lat: 31.26, lon: 32.30 },
+          { name: 'Djibouti City', lat: 11.58, lon: 43.15 },
+          { name: 'Mombasa, Kenya', lat: -4.04, lon: 39.67 },
+          { name: 'Cape Town, South Africa', lat: -33.92, lon: 18.42 },
+          { name: 'Lagos, Nigeria', lat: 6.45, lon: 3.39 },
+          { name: 'Carcavelos, Portugal', lat: 38.68, lon: -9.33 }
+        ],
+        waypoints: [
+          [5.37, 43.30], [14.5, 36.5], [26.0, 33.5], [32.30, 31.26], [34.5, 26.0],
+          [39.5, 19.0], [43.15, 11.58], [51.5, 11.8], [46.0, 1.5], [39.67, -4.04],
+          [41.5, -15.0], [33.0, -27.5], [18.42, -33.92], [11.5, -22.0], [8.5, -6.0],
+          [3.39, 6.45], [-5.0, 4.0], [-18.0, 14.5], [-14.0, 29.0], [-9.33, 38.68]
+        ],
+        notes: 'One of the largest subsea projects ever deployed, encircling the African continent. Red Sea segment experiencing periodic BGP traffic engineering toward West Coast ring.'
+      },
+      {
+        id: 'peace',
+        name: 'PEACE Cable',
+        region: 'indopacific',
+        status: 'elevated',
+        statusLabel: 'ELEVATED LATENCY',
+        rfs: '2022',
+        lengthKm: 15000,
+        capacity: '192 Tbps',
+        dbm: '-15.2 dBm',
+        rttMs: 74.0,
+        owners: ['PEACE Cable International', 'PCCW Global', 'Orange'],
+        stations: [
+          { name: 'Marseille, France', lat: 43.30, lon: 5.37 },
+          { name: 'Djibouti City', lat: 11.58, lon: 43.15 },
+          { name: 'Gwadar / Karachi, Pakistan', lat: 24.86, lon: 67.00 },
+          { name: 'Mombasa, Kenya', lat: -4.04, lon: 39.67 },
+          { name: 'Tuas, Singapore', lat: 1.32, lon: 103.65 }
+        ],
+        waypoints: [
+          [5.37, 43.30], [16.0, 35.5], [32.30, 31.26], [38.5, 20.5],
+          [43.15, 11.58], [53.0, 14.0], [67.00, 24.86], [71.0, 12.0],
+          [80.0, 5.2], [95.0, 5.8], [103.65, 1.32]
+        ],
+        notes: 'Provides a direct, low-latency optical corridor linking Europe, East Africa, and South/Southeast Asia via the Arabian Sea and Andaman approach.'
+      },
+      {
+        id: 'seamewe6',
+        name: 'SEA-ME-WE 6',
+        region: 'indopacific',
+        status: 'reroute',
+        statusLabel: 'RED SEA CAUTION',
+        rfs: '2025',
+        lengthKm: 19200,
+        capacity: '126 Tbps',
+        dbm: '-15.9 dBm',
+        rttMs: 96.2,
+        owners: ['Singtel', 'Orange', 'Telecom Egypt', 'Bharti Airtel', 'Microsoft'],
+        stations: [
+          { name: 'Marseille, France', lat: 43.30, lon: 5.37 },
+          { name: 'Port Said, Egypt', lat: 31.26, lon: 32.30 },
+          { name: 'Djibouti City', lat: 11.58, lon: 43.15 },
+          { name: 'Mumbai, India', lat: 19.07, lon: 72.87 },
+          { name: 'Tuas, Singapore', lat: 1.32, lon: 103.65 }
+        ],
+        waypoints: [
+          [5.37, 43.30], [18.0, 34.8], [32.30, 31.26], [37.5, 21.8],
+          [43.15, 11.58], [57.0, 16.5], [72.87, 19.07], [76.5, 7.5],
+          [88.0, 5.5], [98.5, 4.2], [103.65, 1.32]
+        ],
+        notes: 'Sixth generation of the flagship Europe-to-Asia arterial route. Monitored closely around Bab-el-Mandeb and Strait of Malacca shallow-water shelves.'
+      },
+      {
+        id: 'faster',
+        name: 'FASTER',
+        region: 'indopacific',
+        status: 'nominal',
+        statusLabel: 'NOMINAL',
+        rfs: '2016',
+        lengthKm: 9000,
+        capacity: '60 Tbps',
+        dbm: '-14.0 dBm',
+        rttMs: 45.0,
+        owners: ['Google', 'KDDI', 'Singtel', 'China Telecom'],
+        stations: [
+          { name: 'Bandon, Oregon', lat: 43.12, lon: -124.41 },
+          { name: 'Chikura, Japan', lat: 34.97, lon: 139.95 },
+          { name: 'Shima, Japan', lat: 34.33, lon: 136.83 }
+        ],
+        waypoints: [
+          [-124.41, 43.12], [-142.0, 46.5], [-162.0, 48.0], [178.0, 46.5],
+          [160.0, 42.0], [146.0, 37.5], [139.95, 34.97], [136.83, 34.33]
+        ],
+        notes: 'Follows a northern Great Circle trans-Pacific arc to minimize physical fiber distance and propagation delay between US West Coast data centers and Tokyo.'
+      },
+      {
+        id: 'jupiter',
+        name: 'JUPITER',
+        region: 'indopacific',
+        status: 'nominal',
+        statusLabel: 'NOMINAL',
+        rfs: '2020',
+        lengthKm: 14557,
+        capacity: '60 Tbps',
+        dbm: '-14.6 dBm',
+        rttMs: 72.8,
+        owners: ['Amazon', 'Meta', 'NTT', 'SoftBank', 'PLDT'],
+        stations: [
+          { name: 'Hermosa Beach, CA', lat: 33.86, lon: -118.40 },
+          { name: 'Maruyama, Japan', lat: 35.03, lon: 139.97 },
+          { name: 'Daet, Philippines', lat: 14.11, lon: 122.95 }
+        ],
+        waypoints: [
+          [-118.40, 33.86], [-138.0, 36.5], [-160.0, 37.5], [176.0, 36.8],
+          [155.0, 35.8], [139.97, 35.03], [131.0, 24.5], [122.95, 14.11]
+        ],
+        notes: 'Submersible ROADM (Reconfigurable Optical Add-Drop Multiplexer) architecture linking Southern California directly with Japan and the Philippines.'
+      },
+      {
+        id: 'indigo-west',
+        name: 'Indigo-West',
+        region: 'indopacific',
+        status: 'nominal',
+        statusLabel: 'NOMINAL',
+        rfs: '2019',
+        lengthKm: 4600,
+        capacity: '36 Tbps',
+        dbm: '-12.9 dBm',
+        rttMs: 23.0,
+        owners: ['Google', ' AARNet', 'Indosat Ooredoo', 'Singtel', 'Telstra'],
+        stations: [
+          { name: 'Tuas, Singapore', lat: 1.32, lon: 103.65 },
+          { name: 'Ancol (Jakarta), Indonesia', lat: -6.12, lon: 106.83 },
+          { name: 'Perth, Australia', lat: -31.95, lon: 115.75 }
+        ],
+        waypoints: [
+          [103.65, 1.32], [105.5, -3.2], [106.83, -6.12],
+          [105.2, -10.5], [109.5, -21.0], [115.75, -31.95]
+        ],
+        notes: 'Critical Southeast Asia-to-Australia optical bridge traversing the Sunda Strait with branching units into Jakarta.'
+      },
+      {
+        id: 'sail',
+        name: 'SAIL (South Atlantic Inter Link)',
+        region: 'transatlantic',
+        status: 'nominal',
+        statusLabel: 'NOMINAL',
+        rfs: '2018',
+        lengthKm: 6000,
+        capacity: '32 Tbps',
+        dbm: '-13.4 dBm',
+        rttMs: 30.0,
+        owners: ['Camtel', 'China Unicom'],
+        stations: [
+          { name: 'Kribi, Cameroon', lat: 2.94, lon: 9.91 },
+          { name: 'Fortaleza, Brazil', lat: -3.72, lon: -38.52 }
+        ],
+        waypoints: [
+          [9.91, 2.94], [1.0, 1.2], [-10.0, -0.5], [-24.0, -2.2], [-38.52, -3.72]
+        ],
+        notes: 'Direct equatorial South Atlantic crossing bridging West African terrestrial backbones with Fortaleza’s dense Latin American cable landing hub.'
+      },
+      {
+        id: 'far-north',
+        name: 'Far North Fiber (Polar Corridor)',
+        region: 'transatlantic',
+        status: 'elevated',
+        statusLabel: 'POLAR ROUTE · SURVEY',
+        rfs: '2027 (Est)',
+        lengthKm: 16500,
+        capacity: '144 Tbps',
+        dbm: '-15.0 dBm',
+        rttMs: 82.0,
+        owners: ['Far North Digital', 'Cinia', 'ARTERIA Networks'],
+        stations: [
+          { name: 'Ishikari, Japan', lat: 43.17, lon: 141.32 },
+          { name: 'Nome, Alaska', lat: 64.50, lon: -165.40 },
+          { name: 'Galway, Ireland', lat: 53.27, lon: -9.05 },
+          { name: 'Kirkenes, Norway', lat: 69.73, lon: 30.04 }
+        ],
+        waypoints: [
+          [141.32, 43.17], [156.0, 52.0], [176.0, 60.0], [-165.40, 64.50],
+          [-156.0, 71.5], [-125.0, 74.0], [-85.0, 74.5], [-55.0, 68.0],
+          [-25.0, 61.0], [-9.05, 53.27], [5.0, 63.0], [30.04, 69.73]
+        ],
+        notes: 'Next-generation Northwest Passage polar optical corridor designed to shave ~30% latency off Tokyo-to-Frankfurt traffic while bypassing Suez and Malacca choke points.'
+      }
+    ];
+
+    const CHOKE_POINTS = [
+      {
+        id: 'cp-red-sea',
+        name: 'Bab-el-Mandeb & Red Sea Corridor',
+        lat: 13.5,
+        lon: 42.8,
+        status: 'reroute',
+        statusLabel: 'HIGH RISK · REROUTING',
+        cablesCount: '16+ Trunk Systems',
+        trafficShare: '~17% Global Internet Traffic',
+        notes: 'Narrow 29 km maritime strait between Yemen and Djibouti. Shallow seabed and dense shipping create acute vulnerability to anchor drag and complex repair vessel permitting.'
+      },
+      {
+        id: 'cp-malacca',
+        name: 'Strait of Malacca & Singapore Hub',
+        lat: 2.5,
+        lon: 101.8,
+        status: 'elevated',
+        statusLabel: 'DENSE TRAFFIC · MONITORED',
+        cablesCount: '22+ Trunk Systems',
+        trafficShare: '~25% Indo-Pacific Capacity',
+        notes: 'One of the world’s busiest shipping lanes. Submarine cables here are heavily armored with double steel-wire sheathing to withstand commercial vessel anchor strikes.'
+      },
+      {
+        id: 'cp-luzon',
+        name: 'Luzon Strait (Taiwan–Philippines)',
+        lat: 20.4,
+        lon: 121.5,
+        status: 'elevated',
+        statusLabel: 'SEISMIC ZONE',
+        cablesCount: '11 Trunk Systems',
+        trafficShare: 'Primary East Asia Artery',
+        notes: 'Deep underwater canyons and high tectonic activity. Infamous for the 2006 Hengchun earthquake that severed 8 subsea cables simultaneously via turbidity currents.'
+      },
+      {
+        id: 'cp-english-channel',
+        name: 'English Channel & Celtic Shelf',
+        lat: 49.8,
+        lon: -3.2,
+        status: 'nominal',
+        statusLabel: 'NOMINAL · HIGH DENSITY',
+        cablesCount: '19+ Trunk Systems',
+        trafficShare: 'Primary US–Europe Gateway',
+        notes: 'Concentrated landing corridor between Bude (UK), Brittany (France), and Bilbao (Spain) linking transatlantic hyperscale cables into London, Paris, and Frankfurt.'
+      },
+      {
+        id: 'cp-va-beach',
+        name: 'Virginia Beach Landing Nexus',
+        lat: 36.85,
+        lon: -75.98,
+        status: 'nominal',
+        statusLabel: 'NOMINAL · HYPERSCALE HUB',
+        cablesCount: '4 Major Systems (MAREA, Dunant, BRUSA, Confluence-1)',
+        trafficShare: 'East Coast Ashburn Bridge',
+        notes: 'Rapidly emerging alternative to New York/New Jersey landings, offering direct high-count dark fiber backhaul straight to Northern Virginia’s Ashburn data center alley.'
+      }
+    ];
+
+    /**
+     * Simplified High-Contrast Continental Outlines (Lon, Lat arrays)
+     * Guarantees 100% self-contained crisp bathymetric rendering offline/online.
+     */
+    const CONTINENTS = [
+      // North America
+      [[-168,65],[-162,60],[-150,60],[-138,59],[-126,50],[-124,40],[-117,32],[-106,22],[-92,15],[-84,9],[-78,8],[-82,16],[-88,21],[-97,26],[-90,29],[-82,25],[-80,31],[-75,36],[-70,42],[-64,45],[-54,47],[-62,53],[-78,53],[-79,62],[-95,69],[-115,70],[-136,69],[-156,71],[-168,65]],
+      // Greenland
+      [[-52,60],[-43,60],[-34,66],[-20,71],[-18,80],[-38,83],[-60,81],[-72,76],[-58,69],[-52,60]],
+      // South America
+      [[-78,8],[-72,12],[-61,10],[-50,1],[-35,-6],[-38,-14],[-41,-22],[-50,-30],[-58,-38],[-65,-46],[-68,-54],[-74,-53],[-73,-41],[-71,-30],[-71,-18],[-81,-5],[-78,8]],
+      // Europe
+      [[-9,37],[-9,43],[-2,43],[-4,48],[2,51],[8,54],[10,58],[5,61],[15,68],[28,71],[42,67],[58,69],[60,55],[45,48],[38,45],[29,41],[24,38],[16,38],[12,44],[5,43],[0,39],[-9,37]],
+      // UK & Ireland
+      [[-6,50],[-2,51],[1,52],[-2,56],[-5,58],[-6,55],[-6,50]],
+      [[-10,52],[-6,52],[-6,55],[-9,54],[-10,52]],
+      // Africa
+      [[-17,15],[-13,28],[-6,35],[10,37],[12,33],[25,32],[32,31],[36,24],[43,12],[51,12],[45,2],[40,-5],[41,-15],[35,-24],[28,-33],[18,-34],[15,-25],[12,-15],[12,-5],[9,4],[2,6],[-8,5],[-17,15]],
+      // Madagascar
+      [[44,-25],[47,-25],[50,-15],[48,-13],[44,-20],[44,-25]],
+      // Asia
+      [[29,41],[42,42],[52,40],[54,46],[60,55],[68,68],[95,75],[125,73],[155,70],[178,66],[162,56],[156,51],[142,53],[135,43],[128,35],[122,40],[121,31],[118,24],[108,21],[109,13],[103,2],[99,15],[92,22],[86,20],[80,9],[77,8],[72,20],[67,25],[57,26],[50,29],[48,20],[55,17],[44,13],[36,24],[34,32],[35,36],[29,41]],
+      // Japan
+      [[130,32],[136,34],[141,38],[145,44],[141,45],[139,39],[132,35],[130,32]],
+      // Philippines
+      [[120,18],[122,18],[126,7],[122,6],[119,10],[120,18]],
+      // Indonesia / Maritime SE Asia (Sumatra, Java, Borneo, Sulawesi, New Guinea)
+      [[96,5],[105,-5],[103,-6],[95,3],[96,5]],
+      [[106,-6],[114,-8],[114,-7],[106,-6]],
+      [[109,2],[117,6],[118,-3],[110,-3],[109,2]],
+      [[131,-1],[141,-3],[148,-10],[141,-9],[134,-4],[131,-1]],
+      // Australia & New Zealand
+      [[114,-22],[122,-17],[131,-12],[136,-12],[142,-11],[149,-21],[153,-28],[150,-37],[141,-38],[136,-35],[129,-32],[116,-35],[114,-28],[114,-22]],
+      [[172,-35],[178,-38],[174,-42],[167,-46],[170,-44],[174,-41],[172,-35]]
+    ];
+
+    /**
+     * ============================================================================
+     * 2. APPLICATION STATE & INTERACTION ENGINE
+     * ============================================================================
+     */
+    const state = {
+      filter: 'all',
+      selectedItem: null,
+      selectedType: null, // 'cable' | 'chokepoint'
+      camera: {
+        centerLon: 12,
+        centerLat: 18,
+        zoom: 1.0,
+        targetLon: 12,
+        targetLat: 18,
+        targetZoom: 1.0
+      },
+      isDragging: false,
+      dragStart: { x: 0, y: 0 },
+      camStart: { lon: 12, lat: 18 },
+      pinchStartDist: 0,
+      pinchStartZoom: 1.0,
+      packets: [],
+      tracePulse: null, // { cableId, progress, startTime }
+      time: 0
+    };
+
+    const canvas = document.getElementById('ocean-canvas');
+    const ctx = canvas.getContext('2d');
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Adjust default zoom on portrait 8-inch tablets so Atlantic + Indian oceans fit comfortably
+      if (state.camera.zoom === 1.0 && width < 700) {
+        state.camera.zoom = 1.25;
+        state.camera.targetZoom = 1.25;
+      }
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    /**
+     * Map Projection Helpers (Equirectangular / Plate Carrée tuned for oceanic clarity)
+     */
+    function lonLatToScreen(lon, lat) {
+      const baseScale = Math.max(width / 360, height / 190) * state.camera.zoom;
+      const x = width / 2 + (lon - state.camera.centerLon) * baseScale;
+      const y = height / 2 - (lat - state.camera.centerLat) * baseScale * 1.15;
+      return { x, y };
+    }
+
+    function screenToLonLat(x, y) {
+      const baseScale = Math.max(width / 360, height / 190) * state.camera.zoom;
+      const lon = state.camera.centerLon + (x - width / 2) / baseScale;
+      const lat = state.camera.centerLat - (y - height / 2) / (baseScale * 1.15);
+      return { lon, lat };
+    }
+
+    /**
+     * Initialize Animated Light Packets along every Submarine Cable
+     */
+    function initPackets() {
+      state.packets = [];
+      SUBMARINE_CABLES.forEach((cable) => {
+        const count = Math.max(3, Math.floor(cable.lengthKm / 3800));
+        for (let i = 0; i < count; i++) {
+          state.packets.push({
+            cableId: cable.id,
+            progress: i / count,
+            speed: (cable.status === 'nominal' ? 0.09 : cable.status === 'elevated' ? 0.065 : 0.045) * (0.85 + Math.random() * 0.3),
+            direction: i % 2 === 0 ? 1 : -1
+          });
+        }
+      });
+    }
+    initPackets();
+
+    /**
+     * ============================================================================
+     * 3. WEB AUDIO API NOCTURNAL SOUND SYNTHESIZER & SLEEP FADE TIMER
+     * ============================================================================
+     */
+    const audioEngine = {
+      ctx: null,
+      masterGain: null,
+      hydroGain: null,
+      telemetryGain: null,
+      hydroActive: false,
+      telemetryActive: false,
+      volume: 0.65,
+      whaleTimer: null,
+      clickTimer: null,
+      sleepEndTime: null,
+      sleepDurationSec: 0,
+      sleepInterval: null
+    };
+
+    function ensureAudioContext() {
+      if (!audioEngine.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        audioEngine.ctx = new AudioCtx();
+        audioEngine.masterGain = audioEngine.ctx.createGain();
+        audioEngine.masterGain.gain.value = audioEngine.volume;
+        audioEngine.masterGain.connect(audioEngine.ctx.destination);
+      }
+      if (audioEngine.ctx.state === 'suspended') {
+        audioEngine.ctx.resume();
+      }
+    }
+
+    function startHydrophoneLayer() {
+      ensureAudioContext();
+      const ctx = audioEngine.ctx;
+
+      // Create 4-second warm Brownian ocean current noise buffer
+      const bufferSize = ctx.sampleRate * 4;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0.0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.02 * white) / 1.02;
+        lastOut = data[i];
+        data[i] *= 2.8;
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      noise.loop = true;
+
+      // Deep abyssal low-pass filter
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 145;
+      filter.Q.value = 1.2;
+
+      audioEngine.hydroGain = ctx.createGain();
+      audioEngine.hydroGain.gain.setValueAtTime(0.001, ctx.currentTime);
+      audioEngine.hydroGain.gain.exponentialRampToValueAtTime(0.45, ctx.currentTime + 1.8);
+
+      noise.connect(filter);
+      filter.connect(audioEngine.hydroGain);
+      audioEngine.hydroGain.connect(audioEngine.masterGain);
+      noise.start();
+      audioEngine.hydroSource = noise;
+
+      // Occasional distant hydrophone whale / abyssal resonance swell
+      audioEngine.whaleTimer = setInterval(() => {
+        if (!audioEngine.hydroActive || !audioEngine.ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const swellGain = ctx.createGain();
+        osc.type = 'sine';
+        const baseFreq = 95 + Math.random() * 65;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.68, now + 3.4);
+
+        swellGain.gain.setValueAtTime(0.0001, now);
+        swellGain.gain.exponentialRampToValueAtTime(0.06, now + 1.4);
+        swellGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.6);
+
+        osc.connect(swellGain);
+        swellGain.connect(audioEngine.hydroGain);
+        osc.start(now);
+        osc.stop(now + 3.7);
+      }, 6500);
+    }
+
+    function stopHydrophoneLayer() {
+      if (audioEngine.whaleTimer) clearInterval(audioEngine.whaleTimer);
+      if (audioEngine.hydroGain && audioEngine.ctx) {
+        const now = audioEngine.ctx.currentTime;
+        audioEngine.hydroGain.gain.setTargetAtTime(0.0001, now, 0.3);
+        setTimeout(() => {
+          if (audioEngine.hydroSource) {
+            try { audioEngine.hydroSource.stop(); } catch (e) {}
+            audioEngine.hydroSource = null;
+          }
+        }, 600);
+      }
+    }
+
+    function startTelemetryLayer() {
+      ensureAudioContext();
+      const ctx = audioEngine.ctx;
+
+      // Warm filtered VHF carrier static bed
+      const bufferSize = ctx.sampleRate * 3;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * 0.15;
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      noise.loop = true;
+
+      const bandpass = ctx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.value = 620;
+      bandpass.Q.value = 2.4;
+
+      audioEngine.telemetryGain = ctx.createGain();
+      audioEngine.telemetryGain.gain.setValueAtTime(0.001, ctx.currentTime);
+      audioEngine.telemetryGain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + 1.2);
+
+      noise.connect(bandpass);
+      bandpass.connect(audioEngine.telemetryGain);
+      audioEngine.telemetryGain.connect(audioEngine.masterGain);
+      noise.start();
+      audioEngine.telemetrySource = noise;
+
+      // Soft optical telemetry pulses modulated by selected cable status
+      audioEngine.clickTimer = setInterval(() => {
+        if (!audioEngine.telemetryActive || !audioEngine.ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const clickGain = ctx.createGain();
+        osc.type = 'triangle';
+
+        const status = state.selectedItem?.status || 'nominal';
+        const freq = status === 'reroute' ? 520 : status === 'elevated' ? 680 : 880;
+        osc.frequency.setValueAtTime(freq + (Math.random() * 40 - 20), now);
+
+        clickGain.gain.setValueAtTime(0.0001, now);
+        clickGain.gain.exponentialRampToValueAtTime(0.045, now + 0.015);
+        clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+
+        osc.connect(clickGain);
+        clickGain.connect(audioEngine.telemetryGain);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      }, 1150);
+    }
+
+    function stopTelemetryLayer() {
+      if (audioEngine.clickTimer) clearInterval(audioEngine.clickTimer);
+      if (audioEngine.telemetryGain && audioEngine.ctx) {
+        const now = audioEngine.ctx.currentTime;
+        audioEngine.telemetryGain.gain.setTargetAtTime(0.0001, now, 0.25);
+        setTimeout(() => {
+          if (audioEngine.telemetrySource) {
+            try { audioEngine.telemetrySource.stop(); } catch (e) {}
+            audioEngine.telemetrySource = null;
+          }
+        }, 500);
+      }
+    }
+
+    function playSignalPing(isTrace = false) {
+      if (!audioEngine.hydroActive && !audioEngine.telemetryActive) return;
+      ensureAudioContext();
+      const ctx = audioEngine.ctx;
+      const now = ctx.currentTime;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(isTrace ? 660 : 540, now);
+      osc.frequency.exponentialRampToValueAtTime(isTrace ? 1120 : 410, now + (isTrace ? 0.55 : 0.28));
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + (isTrace ? 0.6 : 0.32));
+
+      osc.connect(gain);
+      gain.connect(audioEngine.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.65);
+    }
+
+    function toggleAudioChannel(channel) {
+      if (channel === 'hydrophone') {
+        audioEngine.hydroActive = !audioEngine.hydroActive;
+        updateToggleUI('toggle-hydrophone', audioEngine.hydroActive, 'bg-teal-500/30 border-teal-400', 'bg-teal-400 translate-x-6');
+        if (audioEngine.hydroActive) startHydrophoneLayer();
+        else stopHydrophoneLayer();
+      } else if (channel === 'telemetry') {
+        audioEngine.telemetryActive = !audioEngine.telemetryActive;
+        updateToggleUI('toggle-telemetry', audioEngine.telemetryActive, 'bg-sky-500/30 border-sky-400', 'bg-sky-400 translate-x-6');
+        if (audioEngine.telemetryActive) startTelemetryLayer();
+        else stopTelemetryLayer();
+      }
+      updateAudioHeaderLabel();
+    }
+
+    function updateToggleUI(btnId, isActive, activeBtnClasses, activeKnobClasses) {
+      const btn = document.getElementById(btnId);
+      const knob = btn.querySelector('span');
+      if (isActive) {
+        btn.className = `w-14 h-8 rounded-full p-1 transition-colors flex items-center border ${activeBtnClasses}`;
+        knob.className = `w-6 h-6 rounded-full transition-transform transform ${activeKnobClasses}`;
+      } else {
+        btn.className = 'w-14 h-8 rounded-full bg-slate-800 border border-slate-700 p-1 transition-colors flex items-center';
+        knob.className = 'w-6 h-6 rounded-full bg-slate-400 transition-transform transform translate-x-0';
+      }
+    }
+
+    function updateAudioHeaderLabel() {
+      const label = document.getElementById('audio-status-label');
+      if (audioEngine.hydroActive && audioEngine.telemetryActive) {
+        label.textContent = 'Hydro + VHF Live';
+      } else if (audioEngine.hydroActive) {
+        label.textContent = 'Hydrophone Live';
+      } else if (audioEngine.telemetryActive) {
+        label.textContent = 'VHF Telemetry Live';
+      } else {
+        label.textContent = 'Hydrophone Off';
+      }
+    }
+
+    function updateMasterVolume(val) {
+      audioEngine.volume = val / 100;
+      document.getElementById('volume-readout').textContent = `${val}%`;
+      if (audioEngine.masterGain && audioEngine.ctx) {
+        audioEngine.masterGain.gain.setTargetAtTime(audioEngine.volume, audioEngine.ctx.currentTime, 0.08);
+      }
+    }
+
+    function setSleepTimer(minutes) {
+      // Update button styles
+      document.querySelectorAll('.sleep-btn').forEach(btn => {
+        const m = Number(btn.dataset.sleep);
+        if (m === minutes) {
+          btn.className = 'sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-amber-500/20 text-amber-200 border border-amber-400/50';
+        } else {
+          btn.className = 'sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-slate-800 text-slate-300 border border-slate-700';
+        }
+      });
+
+      if (audioEngine.sleepInterval) clearInterval(audioEngine.sleepInterval);
+
+      const badge = document.getElementById('sleep-badge');
+      const countdownEl = document.getElementById('sleep-timer-countdown');
+
+      if (minutes === 0) {
+        audioEngine.sleepEndTime = null;
+        badge.classList.add('hidden');
+        countdownEl.textContent = 'Timer Off';
+        if (audioEngine.masterGain && audioEngine.ctx) {
+          audioEngine.masterGain.gain.setTargetAtTime(audioEngine.volume, audioEngine.ctx.currentTime, 0.2);
+        }
+        return;
+      }
+
+      // Auto-start hydrophone if user sets sleep timer while audio is muted
+      if (!audioEngine.hydroActive && !audioEngine.telemetryActive) {
+        toggleAudioChannel('hydrophone');
+      }
+
+      audioEngine.sleepDurationSec = minutes * 60;
+      audioEngine.sleepEndTime = Date.now() + audioEngine.sleepDurationSec * 1000;
+      badge.classList.remove('hidden');
+
+      audioEngine.sleepInterval = setInterval(() => {
+        const remainingMs = audioEngine.sleepEndTime - Date.now();
+        if (remainingMs <= 0) {
+          clearInterval(audioEngine.sleepInterval);
+          if (audioEngine.hydroActive) toggleAudioChannel('hydrophone');
+          if (audioEngine.telemetryActive) toggleAudioChannel('telemetry');
+          setSleepTimer(0);
+          showToast('Sleep fade complete · Audio muted');
+          return;
+        }
+
+        const totalSec = Math.ceil(remainingMs / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        const formatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        badge.textContent = formatted;
+        countdownEl.textContent = `Fading in ${formatted}`;
+
+        // Smooth exponential gain fade during the final 3 minutes
+        if (totalSec <= 180 && audioEngine.masterGain && audioEngine.ctx) {
+          const ratio = Math.max(0.001, totalSec / 180);
+          audioEngine.masterGain.gain.setTargetAtTime(audioEngine.volume * (ratio * ratio), audioEngine.ctx.currentTime, 0.5);
+        }
+      }, 1000);
+
+      showToast(`Sleep timer set for ${minutes} minutes`);
+    }
+
+    function toggleAudioPopover() {
+      const pop = document.getElementById('audio-popover');
+      pop.classList.toggle('hidden');
+    }
+
+    /**
+     * ============================================================================
+     * 4. UI CONTROLS, FILTERS, INSPECTOR DRAWER & OPTICAL TRACE
+     * ============================================================================
+     */
+    function buildQuickDock() {
+      const container = document.getElementById('quick-dock-items');
+      container.innerHTML = '';
+      SUBMARINE_CABLES.forEach(cable => {
+        const btn = document.createElement('button');
+        const dotColor = cable.status === 'reroute' ? 'bg-amber-400' : cable.status === 'elevated' ? 'bg-teal-400' : 'bg-sky-400';
+        btn.className = 'shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs text-slate-200 transition active:scale-95';
+        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span><span>${cable.name.split(' ')[0]}</span>`;
+        btn.onclick = () => selectCable(cable);
+        container.appendChild(btn);
+      });
+    }
+    buildQuickDock();
+
+    function setFilter(filterKey) {
+      state.filter = filterKey;
+      document.querySelectorAll('.filter-pill').forEach(pill => {
+        if (pill.dataset.filter === filterKey) {
+          pill.className = 'filter-pill active shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-200 border border-sky-400/50 transition active:scale-95';
+        } else {
+          pill.className = 'filter-pill shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium bg-[#080D16]/85 text-slate-300 border border-slate-700/70 hover:border-sky-400/30 transition active:scale-95';
+        }
+      });
+
+      // Gently frame region if filter changes
+      if (filterKey === 'transatlantic') {
+        focusCamera(-35, 34, 1.35);
+      } else if (filterKey === 'indopacific') {
+        focusCamera(82, 10, 1.25);
+      } else if (filterKey === 'chokepoints' || filterKey === 'anomalies') {
+        focusCamera(58, 14, 1.35);
+      } else {
+        resetView();
+      }
+    }
+
+    function focusCamera(lon, lat, zoom) {
+      state.camera.targetLon = lon;
+      state.camera.targetLat = lat;
+      if (zoom) state.camera.targetZoom = zoom;
+    }
+
+    function zoomMap(factor) {
+      state.camera.targetZoom = Math.min(4.5, Math.max(0.85, state.camera.targetZoom * factor));
+    }
+
+    function resetView() {
+      state.camera.targetLon = 15;
+      state.camera.targetLat = 16;
+      state.camera.targetZoom = width < 700 ? 1.25 : 1.05;
+    }
+
+    function selectCable(cable) {
+      state.selectedItem = cable;
+      state.selectedType = 'cable';
+      playSignalPing(false);
+
+      // Center map on midpoint of cable
+      const mid = cable.waypoints[Math.floor(cable.waypoints.length / 2)];
+      focusCamera(mid[0], mid[1], Math.max(state.camera.targetZoom, 1.45));
+
+      // Populate Drawer
+      document.getElementById('drawer-type-tag').textContent = 'SUBMARINE FIBER TRUNK';
+      const badge = document.getElementById('drawer-status-badge');
+      badge.textContent = cable.statusLabel;
+      if (cable.status === 'reroute') {
+        badge.className = 'text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/40';
+      } else if (cable.status === 'elevated') {
+        badge.className = 'text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded-md bg-teal-500/20 text-teal-300 border border-teal-400/40';
+      } else {
+        badge.className = 'text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/40';
+      }
+
+      document.getElementById('drawer-title').textContent = cable.name;
+      const firstSt = cable.stations[0].name;
+      const lastSt = cable.stations[cable.stations.length - 1].name;
+      document.getElementById('drawer-subtitle').textContent = `${firstSt} ↔ ${lastSt}`;
+
+      document.getElementById('drawer-specs-grid').classList.remove('hidden');
+      document.getElementById('spec-rfs').textContent = cable.rfs;
+      document.getElementById('spec-length').textContent = `${cable.lengthKm.toLocaleString()} km`;
+      document.getElementById('spec-capacity').textContent = cable.capacity;
+
+      document.getElementById('trace-action-box').classList.remove('hidden');
+      document.getElementById('trace-readout').textContent = `Ready · ${cable.lengthKm.toLocaleString()} km optical path`;
+
+      document.getElementById('consortium-section').classList.remove('hidden');
+      const ownersBox = document.getElementById('drawer-owners');
+      ownersBox.innerHTML = cable.owners.map(o =>
+        `<span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-xs text-slate-200">${o}</span>`
+      ).join('');
+
+      document.getElementById('stations-section').classList.remove('hidden');
+      const stationsBox = document.getElementById('drawer-stations');
+      stationsBox.innerHTML = '';
+      cable.stations.forEach(st => {
+        const chip = document.createElement('button');
+        chip.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/30 text-xs text-sky-200 transition active:scale-95';
+        chip.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-teal-400"></span><span>${st.name}</span>`;
+        chip.onclick = () => {
+          focusCamera(st.lon, st.lat, 2.3);
+          playSignalPing(false);
+          showToast(`Focused Landing Station: ${st.name}`);
+        };
+        stationsBox.appendChild(chip);
+      });
+
+      document.getElementById('telemetry-dbm').textContent = cable.dbm;
+      document.getElementById('telemetry-rtt').textContent = `${cable.rttMs.toFixed(1)} ms`;
+      document.getElementById('telemetry-notes').textContent = cable.notes;
+
+      openInspector();
+    }
+
+    function selectChokePoint(cp) {
+      state.selectedItem = cp;
+      state.selectedType = 'chokepoint';
+      playSignalPing(false);
+      focusCamera(cp.lon, cp.lat, 2.1);
+
+      document.getElementById('drawer-type-tag').textContent = 'MARITIME CHOKE POINT';
+      const badge = document.getElementById('drawer-status-badge');
+      badge.textContent = cp.statusLabel;
+      badge.className = cp.status === 'reroute'
+        ? 'text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/40'
+        : 'text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded-md bg-teal-500/20 text-teal-300 border border-teal-400/40';
+
+      document.getElementById('drawer-title').textContent = cp.name;
+      document.getElementById('drawer-subtitle').textContent = `${cp.cablesCount} · ${cp.trafficShare}`;
+
+      document.getElementById('drawer-specs-grid').classList.add('hidden');
+      document.getElementById('trace-action-box').classList.add('hidden');
+      document.getElementById('consortium-section').classList.add('hidden');
+      document.getElementById('stations-section').classList.add('hidden');
+
+      document.getElementById('telemetry-dbm').textContent = 'MULTI-SYSTEM';
+      document.getElementById('telemetry-rtt').textContent = 'WATCH ACTIVE';
+      document.getElementById('telemetry-notes').textContent = cp.notes;
+
+      openInspector();
+    }
+
+    function openInspector() {
+      const drawer = document.getElementById('inspector-drawer');
+      drawer.classList.remove('translate-y-full', 'md:translate-x-[120%]');
+      document.getElementById('quick-dock').classList.add('hidden');
+      document.getElementById('legend-pill').classList.add('hidden');
+    }
+
+    function closeInspector() {
+      const drawer = document.getElementById('inspector-drawer');
+      drawer.classList.add('translate-y-full', 'md:translate-x-[120%]');
+      document.getElementById('quick-dock').classList.remove('hidden');
+      document.getElementById('legend-pill').classList.remove('hidden');
+      state.selectedItem = null;
+      state.selectedType = null;
+    }
+
+    function triggerOpticalTrace() {
+      if (!state.selectedItem || state.selectedType !== 'cable') return;
+      const cable = state.selectedItem;
+      state.tracePulse = {
+        cableId: cable.id,
+        progress: 0,
+        startTime: performance.now()
+      };
+      playSignalPing(true);
+      const oneWayMs = (cable.lengthKm / 200).toFixed(1);
+      document.getElementById('trace-readout').textContent = `Tracing ${cable.lengthKm.toLocaleString()} km · ${oneWayMs} ms propagation`;
+      showToast(`OTDR Optical Pulse: ${cable.name} (${oneWayMs} ms)`);
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => el.classList.add('opacity-0'), 2600);
+    }
+
+    /**
+     * ============================================================================
+     * 5. TOUCH & POINTER GESTURES (PAN, PINCH-ZOOM, TAP HIT-TESTING)
+     * ============================================================================
+     */
+    function getTouchDistance(t1, t2) {
+      const dx = t1.clientX - t2.clientX;
+      const dy = t1.clientY - t2.clientY;
+      return Math.hypot(dx, dy);
+    }
+
+    let pointerDownPos = { x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      state.isDragging = true;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      state.dragStart = { x: e.clientX, y: e.clientY };
+      state.camStart = { lon: state.camera.targetLon, lat: state.camera.targetLat };
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.isDragging) return;
+      const baseScale = Math.max(width / 360, height / 190) * state.camera.zoom;
+      const dx = e.clientX - state.dragStart.x;
+      const dy = e.clientY - state.dragStart.y;
+
+      state.camera.targetLon = Math.max(-180, Math.min(180, state.camStart.lon - dx / baseScale));
+      state.camera.targetLat = Math.max(-75, Math.min(78, state.camStart.lat + dy / (baseScale * 1.15)));
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      state.isDragging = false;
+      const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moveDist < 10) {
+        handleMapTap(e.clientX, e.clientY);
+      }
+    });
+
+    // Multi-touch Pinch-to-Zoom for Android Tablet
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        state.isDragging = false;
+        state.pinchStartDist = getTouchDistance(e.touches[0], e.touches[1]);
+        state.pinchStartZoom = state.camera.targetZoom;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && state.pinchStartDist > 0) {
+        const currentDist = getTouchDistance(e.touches[0], e.touches[1]);
+        const scale = currentDist / state.pinchStartDist;
+        state.camera.targetZoom = Math.min(4.5, Math.max(0.85, state.pinchStartZoom * scale));
+      }
+    }, { passive: true });
+
+    // Desktop Mouse Wheel Zoom Support
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      zoomMap(e.deltaY < 0 ? 1.15 : 0.87);
+    }, { passive: false });
+
+    function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+      const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+      if (l2 === 0) return Math.hypot(px - x1, py - y1);
+      let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+    }
+
+    function handleMapTap(x, y) {
+      // 1. Check Choke Points first (generous 28px touch radius)
+      for (const cp of CHOKE_POINTS) {
+        const pt = lonLatToScreen(cp.lon, cp.lat);
+        if (Math.hypot(x - pt.x, y - pt.y) < 28) {
+          selectChokePoint(cp);
+          return;
+        }
+      }
+
+      // 2. Check Submarine Cables (generous 22px touch corridor)
+      let closestCable = null;
+      let minDist = 22;
+
+      for (const cable of SUBMARINE_CABLES) {
+        if (!isCableVisible(cable)) continue;
+        for (let i = 0; i < cable.waypoints.length - 1; i++) {
+          const [lon1, lat1] = cable.waypoints[i];
+          const [lon2, lat2] = cable.waypoints[i + 1];
+          // Skip antimeridian wrap segment
+          if (Math.abs(lon2 - lon1) > 180) continue;
+          const p1 = lonLatToScreen(lon1, lat1);
+          const p2 = lonLatToScreen(lon2, lat2);
+          const d = pointToSegmentDistance(x, y, p1.x, p1.y, p2.x, p2.y);
+          if (d < minDist) {
+            minDist = d;
+            closestCable = cable;
+          }
+        }
+      }
+
+      if (closestCable) {
+        selectCable(closestCable);
+      }
+    }
+
+    function isCableVisible(cable) {
+      if (state.filter === 'all') return true;
+      if (state.filter === 'transatlantic') return cable.region === 'transatlantic';
+      if (state.filter === 'indopacific') return cable.region === 'indopacific';
+      if (state.filter === 'anomalies') return cable.status === 'reroute' || cable.status === 'elevated';
+      if (state.filter === 'chokepoints') return true;
+      return true;
+    }
+
+    /**
+     * ============================================================================
+     * 6. 60FPS BATHYMETRIC & OPTICAL PULSE RENDER LOOP
+     * ============================================================================
+     */
+    function getPointAlongCable(waypoints, t) {
+      // Build valid segments (avoiding antimeridian jump)
+      const segments = [];
+      let totalLen = 0;
+      for (let i = 0; i < waypoints.length - 1; i++) {
+        const [lon1, lat1] = waypoints[i];
+        const [lon2, lat2] = waypoints[i + 1];
+        if (Math.abs(lon2 - lon1) > 180) continue;
+        const len = Math.hypot(lon2 - lon1, lat2 - lat1);
+        segments.push({ lon1, lat1, lon2, lat2, len });
+        totalLen += len;
+      }
+
+      let targetDist = Math.max(0, Math.min(1, t)) * totalLen;
+      for (const seg of segments) {
+        if (targetDist <= seg.len) {
+          const ratio = seg.len === 0 ? 0 : targetDist / seg.len;
+          return {
+            lon: seg.lon1 + (seg.lon2 - seg.lon1) * ratio,
+            lat: seg.lat1 + (seg.lat2 - seg.lat1) * ratio
+          };
+        }
+        targetDist -= seg.len;
+      }
+      const last = waypoints[waypoints.length - 1];
+      return { lon: last[0], lat: last[1] };
+    }
+
+    function renderFrame(now) {
+      const dt = 0.016;
+      state.time += dt;
+
+      // Smooth camera interpolation
+      state.camera.centerLon += (state.camera.targetLon - state.camera.centerLon) * 0.14;
+      state.camera.centerLat += (state.camera.targetLat - state.camera.centerLat) * 0.14;
+      state.camera.zoom += (state.camera.targetZoom - state.camera.zoom) * 0.14;
+
+      // 1. Deep Abyssal Background
+      ctx.fillStyle = '#04070C';
+      ctx.fillRect(0, 0, width, height);
+
+      // 2. Bathymetric Graticule Grid (Latitude / Longitude Lines)
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.055)';
+      ctx.lineWidth = 1;
+      for (let lon = -180; lon <= 180; lon += 30) {
+        const p1 = lonLatToScreen(lon, 85);
+        const p2 = lonLatToScreen(lon, -75);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+      for (let lat = -60; lat <= 75; lat += 15) {
+        const p1 = lonLatToScreen(-180, lat);
+        const p2 = lonLatToScreen(180, lat);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+
+      // Equator subtle accent
+      const eq1 = lonLatToScreen(-180, 0);
+      const eq2 = lonLatToScreen(180, 0);
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.11)';
+      ctx.beginPath();
+      ctx.moveTo(eq1.x, eq1.y);
+      ctx.lineTo(eq2.x, eq2.y);
+      ctx.stroke();
+
+      // 3. Continental Landmasses with Subtle Bathymetric Shelf Glow
+      ctx.save();
+      ctx.fillStyle = '#0A111D';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.lineWidth = 1.2;
+
+      for (const poly of CONTINENTS) {
+        ctx.beginPath();
+        poly.forEach(([lon, lat], idx) => {
+          const pt = lonLatToScreen(lon, lat);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 4. Render Submarine Fiber-Optic Cables
+      for (const cable of SUBMARINE_CABLES) {
+        const visible = isCableVisible(cable);
+        const isSelected = state.selectedType === 'cable' && state.selectedItem?.id === cable.id;
+        const alpha = visible ? (isSelected ? 1.0 : 0.62) : 0.12;
+
+        const baseColor = cable.status === 'reroute'
+          ? `rgba(245, 158, 11, ${alpha})`
+          : cable.status === 'elevated'
+            ? `rgba(45, 212, 191, ${alpha})`
+            : `rgba(56, 189, 248, ${alpha})`;
+
+        ctx.save();
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = isSelected ? 3.2 : 1.7;
+        if (isSelected) {
+          ctx.shadowColor = cable.status === 'reroute' ? '#F59E0B' : '#38BDF8';
+          ctx.shadowBlur = 14;
+        }
+
+        ctx.beginPath();
+        let penDown = false;
+        for (let i = 0; i < cable.waypoints.length; i++) {
+          const [lon, lat] = cable.waypoints[i];
+          if (i > 0 && Math.abs(lon - cable.waypoints[i - 1][0]) > 180) {
+            penDown = false;
+          }
+          const pt = lonLatToScreen(lon, lat);
+          if (!penDown) {
+            ctx.moveTo(pt.x, pt.y);
+            penDown = true;
+          } else {
+            ctx.lineTo(pt.x, pt.y);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Landing Station Nodes
+        if (visible) {
+          for (const st of cable.stations) {
+            const pt = lonLatToScreen(st.lon, st.lat);
+            ctx.fillStyle = isSelected ? '#F8FAFC' : '#38BDF8';
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, isSelected ? 3.8 : 2.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // 5. Render Animated Data-Packet Light Pulses
+      for (const pkt of state.packets) {
+        const cable = SUBMARINE_CABLES.find(c => c.id === pkt.cableId);
+        if (!cable || !isCableVisible(cable)) continue;
+
+        pkt.progress += pkt.speed * dt * pkt.direction;
+        if (pkt.progress > 1) pkt.progress = 0;
+        if (pkt.progress < 0) pkt.progress = 1;
+
+        const pos = getPointAlongCable(cable.waypoints, pkt.progress);
+        const pt = lonLatToScreen(pos.lon, pos.lat);
+
+        const isSelected = state.selectedType === 'cable' && state.selectedItem?.id === cable.id;
+        ctx.fillStyle = cable.status === 'reroute' ? '#FBBF24' : cable.status === 'elevated' ? '#5EEAD4' : '#7DD3FC';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, isSelected ? 3.2 : 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6. Render Active OTDR Optical Trace Wave (when user taps "Trace Path")
+      if (state.tracePulse) {
+        const cable = SUBMARINE_CABLES.find(c => c.id === state.tracePulse.cableId);
+        state.tracePulse.progress += dt * 0.42;
+        if (cable && state.tracePulse.progress <= 1.0) {
+          const pos = getPointAlongCable(cable.waypoints, state.tracePulse.progress);
+          const pt = lonLatToScreen(pos.lon, pos.lat);
+
+          ctx.save();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.shadowColor = '#38BDF8';
+          ctx.shadowBlur = 22;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 14, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          state.tracePulse = null;
+        }
+      }
+
+      // 7. Render Maritime Choke Point Beacons
+      const pulsePhase = (Math.sin(state.time * 3.2) + 1) / 2;
+      for (const cp of CHOKE_POINTS) {
+        const pt = lonLatToScreen(cp.lon, cp.lat);
+        const isSelected = state.selectedType === 'chokepoint' && state.selectedItem?.id === cp.id;
+        const color = cp.status === 'reroute' ? '245, 158, 11' : cp.status === 'elevated' ? '45, 212, 191' : '56, 189, 248';
+
+        // Expanding radar ring
+        ctx.strokeStyle = `rgba(${color}, ${0.55 * (1 - pulsePhase)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 7 + pulsePhase * 15, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Core beacon diamond/circle
+        ctx.fillStyle = `rgb(${color})`;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, isSelected ? 5.5 : 4.0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Compact Label when zoomed in or Choke Points filter active
+        if (state.camera.zoom >= 1.25 || state.filter === 'chokepoints' || isSelected) {
+          ctx.font = '600 10px "JetBrains Mono", monospace';
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+          ctx.fillText(cp.name.split('&')[0].trim(), pt.x + 9, pt.y + 3);
+        }
+      }
+
+      requestAnimationFrame(renderFrame);
+    }
+
+    // Update live UTC telemetry bar every second
+    function updateUtcClock() {
+      const now = new Date();
+      const utc = now.toISOString().substring(11, 19);
+      document.getElementById('utc-telemetry-bar').textContent = `UTC ${utc} · 11 TRUNK SYSTEMS · 99.4% NOMINAL`;
+    }
+    setInterval(updateUtcClock, 1000);
+    updateUtcClock();
+
+    // Start 60fps loop on window load
+    window.onload = function () {
+      requestAnimationFrame(renderFrame);
+    };
+  </script>
+</body>
+</html>
